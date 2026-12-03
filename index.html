@@ -7269,17 +7269,37 @@ NOTA: le password di accesso a Wi-Fi, PC, sistema virtual, PagoLight, SmallPay, 
       { servizio: "Wati", utente: "planetpalestraplanet@gmail.com", password: "Cbcplanet1009!", nota: "Codice ID: 312486" }
     ]
   };
+  // 03/12/2026 — bug segnalato da Emanuele ("premo OK ma non me lo elimina", voce
+  // "Wati" di Mosciano): questa funzione seminava ogni voce del catalogo
+  // CREDENZIALI_SEED_ guardando SOLO se quella singola cella fosse già presente — non
+  // se il club fosse già stato seminato una volta. Risultato: eliminare una voce del
+  // catalogo iniziale (es. "Wati") la faceva sparire un istante, ma al giro successivo
+  // (poll di sfondo ogni 15s, o anche subito dopo per via del refreshAll innescato
+  // dalla cancellazione stessa) questa funzione la vedeva di nuovo "mancante" e la
+  // riseminava identica — indistinguibile, per l'utente, da "non si riesce a
+  // eliminare". Corretto con un flag una tantum PER CLUB (stesso principio già usato
+  // altrove in questo file, es. DIV_CONSEGNE_DEFAULT_SEED_FLAG_ID): una volta che il
+  // catalogo iniziale di un club è stato seminato con successo, quel club non viene
+  // più toccato da questa funzione — un'eliminazione successiva, anche di una voce
+  // del catalogo originale, resta quindi definitiva. Il controllo per-singola-cella
+  // resta solo per completare un giro andato a buon fine solo in parte (es. un
+  // batchWrite fallito a metà prima che il flag risultasse scritto).
   function credenzialiSeedIfEmpty_(){
     if (!orFirstDbLoadDone || !state.db) return;
     var writes = [];
     Object.keys(CREDENZIALI_SEED_).forEach(function(club){
+      var flagId = "credenzialiSeminate03dic2026_" + club;
+      if (state.appFlags[flagId]) return; // catalogo di questo club già seminato una volta: mai più, anche se un CM elimina una voce
       CREDENZIALI_SEED_[club].forEach(function(voce){
         var idKey = club + "__" + credenzialiSlug_(voce.servizio);
-        if (state.credenziali[idKey]) return; // già presente (seminata o modificata da un CM), non sovrascrivere
+        if (state.credenziali[idKey]) return; // già presente (seminata in un giro precedente andato a buon fine solo in parte)
         var value = { servizio: voce.servizio, utente: voce.utente || "", password: voce.password || "", nota: voce.nota || "" };
         state.credenziali[idKey] = value;
         writes.push({ action: "set", key: "credenziali/" + idKey, value: value });
       });
+      var marcatore = { fatto: true, data: new Date().toISOString() };
+      state.appFlags[flagId] = marcatore;
+      writes.push({ action: "set", key: "appFlags/" + flagId, value: marcatore });
     });
     if (!writes.length) return;
     if (state.db.primeCache) writes.forEach(function(w){ state.db.primeCache(w.key, w.value); });
