@@ -7946,13 +7946,25 @@ NOTA: le password di accesso a Wi-Fi, PC, sistema virtual, PagoLight, SmallPay, 
   // Elenco password/credenziali del club (vedi CREDENZIALI_SEED_ e nota di sicurezza
   // più sopra). Il nome del servizio NON è modificabile da qui (è anche la chiave del
   // documento condiviso): solo utente/password/nota.
-  function renderCredenziali(){
+  function renderCredenziali(force){
     var container = document.getElementById("credenzialiList");
     if (!container) return;
     // Come per Divise (vedi nota sul parametro "force" più sopra): non interrompere
     // una modifica in corso quando questo render viene richiamato dal poll di sfondo
     // (ogni 15s, db.refreshAll) mentre un campo di questo pannello ha ancora il fuoco.
-    if (container.contains(document.activeElement)) return;
+    // 03/12/2026 — bug segnalato da Emanuele ("ho provato a eliminare una password con
+    // la X ma non riesco"): a differenza di un campo di testo (dove "change" scatta solo
+    // dopo che il fuoco è già uscito dal campo), cliccare il bottone ✕ lascia IL BOTTONE
+    // STESSO come document.activeElement (comportamento standard dei <button> in
+    // Chrome/Edge/Firefox — diverso da Safari, dove i bottoni di norma non prendono il
+    // fuoco al click). Il bottone è dentro questo stesso container, quindi la guardia
+    // sopra bloccava SEMPRE il re-render subito dopo un'eliminazione riuscita: la voce
+    // risultava davvero cancellata (lato stato locale e lato server), ma restava
+    // visibile a schermo — una voce "fantasma" finché non arrivava un refresh che
+    // trovasse il fuoco altrove. Il gestore del click sul bottone ✕ ora passa
+    // force=true per saltare questa guardia, visto che lì il re-render è sempre
+    // conseguenza diretta e immediata di un'azione dell'utente, mai del poll di sfondo.
+    if (!force && container.contains(document.activeElement)) return;
     var club = state.club;
     var voci = credenzialiForClub(club);
     if (!voci.length){
@@ -8000,7 +8012,7 @@ NOTA: le password di accesso a Wi-Fi, PC, sistema virtual, PagoLight, SmallPay, 
       var patch = {};
       patch[input.dataset.credField] = input.value;
       credenzialiSave_(state.club, servizio, patch);
-      renderCredenziali();
+      renderCredenziali(true);
     });
     if (list) list.addEventListener("click", function(e){
       var btn = e.target.closest("[data-cred-del]");
@@ -8010,7 +8022,7 @@ NOTA: le password di accesso a Wi-Fi, PC, sistema virtual, PagoLight, SmallPay, 
       var servizio = row.dataset.credServizio;
       if (!window.confirm("Eliminare definitivamente la credenziale \"" + servizio + "\"? L'operazione non si può annullare.")) return;
       credenzialiDelete_(state.club, servizio);
-      renderCredenziali();
+      renderCredenziali(true);
     });
     var addBtn = document.getElementById("credenzialiAddBtn");
     if (addBtn) addBtn.addEventListener("click", function(){
@@ -8027,7 +8039,7 @@ NOTA: le password di accesso a Wi-Fi, PC, sistema virtual, PagoLight, SmallPay, 
         nota: (notaInput.value || "").trim()
       });
       servizioInput.value = ""; utenteInput.value = ""; passwordInput.value = ""; notaInput.value = "";
-      renderCredenziali();
+      renderCredenziali(true);
     });
   }
 
