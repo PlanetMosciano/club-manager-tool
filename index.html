@@ -265,6 +265,23 @@
     transition:opacity .2s ease;
   }
   #syncToast.show{ opacity:1; }
+
+  /* ---------- Avviso nuova versione disponibile (03/12/2026) ---------- */
+  #appUpdateBanner{
+    position:fixed; top:0; left:0; right:0; z-index:10000;
+    display:flex; align-items:center; justify-content:center; gap:14px; flex-wrap:wrap;
+    background:#294E61; color:#fff; font-weight:700; font-size:13.5px; line-height:1.35;
+    padding:10px 16px; box-shadow:var(--shadow);
+  }
+  #appUpdateBanner[hidden]{ display:none; }
+  #appUpdateBanner .au-refresh{
+    font:inherit; font-size:13px; font-weight:700; padding:6px 14px; border-radius:8px;
+    border:1px solid #fff; background:#fff; color:#294E61; cursor:pointer;
+  }
+  #appUpdateBanner .au-dismiss{
+    background:transparent; border:none; color:#fff; font-size:18px; line-height:1; cursor:pointer;
+    padding:0 4px; font-weight:700;
+  }
   #opFlagsBar{ display:flex; flex-direction:column; gap:8px; margin-bottom:18px; }
   #opFlagsBar[hidden]{ display:none; }
   .op-flag-row{
@@ -1580,8 +1597,21 @@
 
 <div id="syncToast"></div>
 
+<div id="appUpdateBanner" hidden>
+  <span>È disponibile una versione più recente di questo strumento.</span>
+  <button type="button" class="au-refresh" id="appUpdateRefreshBtn">Aggiorna ora</button>
+  <button type="button" class="au-dismiss" id="appUpdateDismissBtn" title="Ricorda più tardi" aria-label="Chiudi">×</button>
+</div>
+
 <script>
 (function(){
+  // 03/12/2026 — segnalato da Emanuele: con l'app "installata" (Chrome/Edge: Installa come
+  // app; iOS/Android: Aggiungi a Home), aggiornare il file su GitHub Pages non bastava a far
+  // vedere la nuova versione nella finestra/icona già installata — la finestra resta aperta
+  // (o viene ripristinata da bfcache, senza un vero ricaricamento) e nessuno controlla mai da
+  // solo se sul server c'è una versione più nuova. Bump di questo valore a ogni consegna:
+  // è l'unico modo in cui l'app riconosce di essere "vecchia".
+  var APP_BUILD_VERSION_ = "2026-12-03-aggiorna-app-1";
   "use strict";
 
   // URL del Web App Apps Script (ClubManagerDB_Code.gs) che sostituisce la capacità "db"
@@ -8379,6 +8409,50 @@ NOTA: le password di accesso a Wi-Fi, PC, sistema virtual, PagoLight, SmallPay, 
     showDbSyncWarning();
   }
 
+  // ---------- Avviso nuova versione disponibile (03/12/2026) ----------
+  // Vedi il commento su APP_BUILD_VERSION_ più in alto. Ogni pochi minuti (e subito quando
+  // la finestra/scheda torna visibile, il caso tipico di un'app "installata" lasciata aperta
+  // o ripristinata) rilegge il PROPRIO file da GitHub Pages con cache:"no-store" (bypassa
+  // sia la cache del browser sia quella del dispositivo) e confronta la versione incorporata
+  // nel file scaricato con quella di questa pagina già caricata. Se sono diverse, mostra un
+  // banner non invasivo con un bottone che ricarica la pagina forzando una richiesta nuova
+  // (query string con timestamp, mai servibile dalla cache) mantenendo il club selezionato
+  // (location.hash). In caso di errore (offline, rete non disponibile) non succede nulla:
+  // si ritenta al giro successivo, senza disturbare chi sta lavorando.
+  var appUpdateBannerShown_ = false;
+  function checkForAppUpdate_(){
+    if (appUpdateBannerShown_) return;
+    var url = location.pathname + "?_upd=" + Date.now();
+    fetch(url, { cache: "no-store" }).then(function(r){ return r.text(); }).then(function(txt){
+      var m = txt.match(/APP_BUILD_VERSION_\s*=\s*"([^"]+)"/);
+      if (m && m[1] && m[1] !== APP_BUILD_VERSION_){
+        appUpdateBannerShown_ = true;
+        var el = document.getElementById("appUpdateBanner");
+        if (el) el.removeAttribute("hidden");
+      }
+    }).catch(function(){ /* offline o rete non disponibile: si ritenta al giro successivo */ });
+  }
+  function initAppUpdateBanner_(){
+    var btnRefresh = document.getElementById("appUpdateRefreshBtn");
+    var btnDismiss = document.getElementById("appUpdateDismissBtn");
+    if (btnRefresh) btnRefresh.addEventListener("click", function(){
+      window.location.href = location.pathname + "?_v=" + Date.now() + (location.hash || "");
+    });
+    if (btnDismiss) btnDismiss.addEventListener("click", function(){
+      var el = document.getElementById("appUpdateBanner");
+      if (el) el.setAttribute("hidden", "");
+      appUpdateBannerShown_ = false; // ricompare al prossimo controllo, se ancora vecchia
+    });
+    setTimeout(checkForAppUpdate_, 4000);
+    setInterval(checkForAppUpdate_, 5 * 60 * 1000);
+    document.addEventListener("visibilitychange", function(){
+      if (!document.hidden) checkForAppUpdate_();
+    });
+    window.addEventListener("pageshow", function(e){
+      if (e.persisted) checkForAppUpdate_(); // ripristino da bfcache: niente richiesta di rete, va forzata qui
+    });
+  }
+
   // ---------- Database remoto (Google Apps Script + Google Sheet) ----------
   // Sostituisce la capacità "db" dell'artifact claude.ai: stessa interfaccia
   // (doc(path).set()/.delete(), collection(nome).onSnapshot(cb)) in modo che
@@ -8993,6 +9067,7 @@ NOTA: le password di accesso a Wi-Fi, PC, sistema virtual, PagoLight, SmallPay, 
     initPtReqAddForm();
     initPtListForm();
     initCredenzialiForm();
+    initAppUpdateBanner_();
     initNav();
     initStatTiles();
     initRoleGate();
