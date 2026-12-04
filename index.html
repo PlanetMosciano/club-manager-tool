@@ -12,15 +12,22 @@
      club in fondo), colonna principale con header (saluto/data/pulsante prossime scadenze),
      riga di stat-tile calcolate, poi la griglia di card esistente (icona + badge di stato).
      Sotto i 900px la sidebar diventa una barra orizzontale in alto. */
-  /* Palette brand verificata (claude/stile-slide-planet-club-report-aggiornamento-30-09-2026.md):
-     teal titoli/linee #386A7B, petrolio #294E61, oro #AEA371, carta #FAFAF8, testo #141414.
-     --teal-ink è una tonalità più scura di petrolio (non campionata, solo per il gradiente
-     sidebar/bottoni ad alto contrasto) e --ink-dim/--line sono neutri con leggera deriva
-     verso il teal, non valori di brand documentati. */
+  /* Palette tema chiaro — PROVA del 04/12/2026 (richiesta diretta di Emanuele, 4 colori):
+     teal #009a95, petrolio #081f2c, oro #b3a369, grigio linee #d0d0d0 (sostituiva
+     rispettivamente #386A7B, #294E61, #AEA371, #e2e0d9 della palette verificata in
+     claude/stile-slide-planet-club-report-aggiornamento-30-09-2026.md — quella resta la
+     fonte "ufficiale" finché questa prova non viene confermata). --ink usa lo stesso
+     petrolio #081f2c (prima era #141414, quasi nero): i 4 colori dati non includevano un
+     nero/testo separato, quindi testo e accento scuro ora coincidono. --teal-ink (gradiente
+     sidebar, testo sul bottone club attivo) resta sullo stesso #081f2c per non inventare
+     una tonalità non data — il gradiente della sidebar risulta quindi piatto, non più
+     sfumato (vedi nota a Emanuele). --ink-dim resta invariato: nessuno dei 4 colori è
+     adatto come testo secondario su sfondo chiaro (contrasto insufficiente). --paper/
+     --surface (sfondo pagina/card) restano invariati: nessuno dei 4 è uno sfondo. */
   :root{
-    --teal:#386A7B; --teal-deep:#294E61; --teal-ink:#1D3744; --gold:#AEA371;
-    --paper:#FAFAF8; --surface:#ffffff; --ink:#141414; --ink-dim:#5c6a6c;
-    --line:#e2e0d9; --warn:#b3442f; --amber:#a3761f; --good:#2f7a4f;
+    --teal:#009a95; --teal-deep:#081f2c; --teal-ink:#081f2c; --gold:#b3a369;
+    --paper:#FAFAF8; --surface:#ffffff; --ink:#081f2c; --ink-dim:#5c6a6c;
+    --line:#d0d0d0; --warn:#b3442f; --amber:#a3761f; --good:#2f7a4f;
     --shadow: 0 1px 2px rgba(20,20,20,.06), 0 6px 20px rgba(20,20,20,.06);
     --sidebar-fg: rgba(255,255,255,.82);
     /* --title: colore dei titoli di sezione (h2 delle card, sottogruppi mansioni).
@@ -270,13 +277,13 @@
   #appUpdateBanner{
     position:fixed; top:0; left:0; right:0; z-index:10000;
     display:flex; align-items:center; justify-content:center; gap:14px; flex-wrap:wrap;
-    background:#294E61; color:#fff; font-weight:700; font-size:13.5px; line-height:1.35;
+    background:var(--teal-deep); color:#fff; font-weight:700; font-size:13.5px; line-height:1.35;
     padding:10px 16px; box-shadow:var(--shadow);
   }
   #appUpdateBanner[hidden]{ display:none; }
   #appUpdateBanner .au-refresh{
     font:inherit; font-size:13px; font-weight:700; padding:6px 14px; border-radius:8px;
-    border:1px solid #fff; background:#fff; color:#294E61; cursor:pointer;
+    border:1px solid #fff; background:#fff; color:var(--teal-deep); cursor:pointer;
   }
   #appUpdateBanner .au-dismiss{
     background:transparent; border:none; color:#fff; font-size:18px; line-height:1; cursor:pointer;
@@ -1611,7 +1618,7 @@
   // (o viene ripristinata da bfcache, senza un vero ricaricamento) e nessuno controlla mai da
   // solo se sul server c'è una versione più nuova. Bump di questo valore a ogni consegna:
   // è l'unico modo in cui l'app riconosce di essere "vecchia".
-  var APP_BUILD_VERSION_ = "2026-12-03-aggiorna-app-1";
+  var APP_BUILD_VERSION_ = "2026-12-04-prova-colori-1";
   "use strict";
 
   // URL del Web App Apps Script (ClubManagerDB_Code.gs) che sostituisce la capacità "db"
