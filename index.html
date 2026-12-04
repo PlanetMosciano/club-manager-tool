@@ -557,6 +557,7 @@
   .or-subhead{ font-size:15px; margin:22px 0 2px; }
   .or-settings-label{ display:flex; flex-direction:column; gap:4px; font-size:11.5px; font-weight:600; color:var(--ink-dim); }
   .or-settings-label input{ font-weight:400; color:var(--ink); }
+  .or-settings-label input[readonly]{ background:var(--line); color:var(--ink-dim); cursor:not-allowed; }
   .or-festivita-list{ display:flex; flex-wrap:wrap; gap:7px; margin-top:10px; }
   .or-festivita-chip{ font-size:11.5px; font-weight:600; padding:3px 8px; border-radius:999px; background:rgba(179,68,47,.12); color:var(--warn); display:inline-flex; align-items:center; gap:5px; }
   .or-festivita-chip button{ background:none; border:none; color:inherit; cursor:pointer; font:inherit; padding:0; }
@@ -1226,6 +1227,19 @@
             </div>
             <div class="sub" id="peopleClubLabel"></div>
             <div class="card-body tbl-wrap">
+              <form class="mnt-add-form" id="contattoForm">
+                <div class="or-edit-banner" id="contattoEditBanner" hidden></div>
+                <div class="mnt-add-row">
+                  <input type="text" id="contattoRuolo" placeholder="Ruolo (es. Elettricista, Manutentore...)" maxlength="80" required>
+                  <input type="text" id="contattoNome" placeholder="Nome (opzionale)" maxlength="80">
+                  <input type="text" id="contattoTelefono" placeholder="Telefono (opzionale)" maxlength="40">
+                  <input type="text" id="contattoEmail" placeholder="Email (opzionale)" maxlength="120">
+                </div>
+                <div class="mnt-add-row">
+                  <button type="submit" id="contattoSubmitBtn">Aggiungi contatto</button>
+                  <button type="button" id="contattoCancelEditBtn" class="mnt-cancel-btn" hidden>Annulla modifica</button>
+                </div>
+              </form>
               <table id="peopleTable"></table>
               <button type="button" class="more-btn" id="moreContactsBtn">Altri<span class="chevron">▾</span></button>
               <div class="tbl-wrap" id="moreContactsWrap" hidden>
@@ -1352,7 +1366,7 @@
                 <div class="mnt-add-row">
                   <label class="or-settings-label">Tariffa oraria extra sala (€/h)<input type="number" step="0.5" min="0" id="orSetTariffaExtra"></label>
                   <label class="or-settings-label">Obiettivo ore PT /mese<input type="number" step="1" min="0" id="orSetObiettivoPT"></label>
-                  <label class="or-settings-label">N. personal trainer<input type="number" step="1" min="0" id="orSetNumeroPT"></label>
+                  <label class="or-settings-label">N. personal trainer<input type="text" id="orSetNumeroPT" readonly title="Calcolato automaticamente: collaboratori con ruolo PT attivi in questo mese in questo club (esclusi PT Pilates/reformer). Non modificabile qui — si aggiorna da solo da Collaboratori."></label>
                   <label class="or-settings-label">Budget mensile (€)<input type="number" step="10" min="0" id="orSetBudgetMensile"></label>
                 </div>
                 <button type="submit">Salva impostazioni</button>
@@ -1618,7 +1632,7 @@
   // (o viene ripristinata da bfcache, senza un vero ricaricamento) e nessuno controlla mai da
   // solo se sul server c'è una versione più nuova. Bump di questo valore a ogni consegna:
   // è l'unico modo in cui l'app riconosce di essere "vecchia".
-  var APP_BUILD_VERSION_ = "2026-12-04-prova-colori-1";
+  var APP_BUILD_VERSION_ = "2026-12-04-contatti-editabili-1";
   "use strict";
 
   // URL del Web App Apps Script (ClubManagerDB_Code.gs) che sostituisce la capacità "db"
@@ -1916,12 +1930,17 @@
   ];
   var ptReqSeedDone = false;
 
-  var state = { club: null, db: null, user: null, tasks: {}, taskHistory: {}, customTasks: {}, customRecurringTasks: {}, operationKpi: {}, ptRequests: {}, ptList: {}, ptListEntries: {}, flags: {}, coachOggiAuto: {}, cmReports: {}, maintenance: {}, orariCollaboratori: {}, orariPresenze: {}, orariCorsi: {}, orariDesk: {}, orariPT: {}, orariPtPilates: {}, orariSettings: {}, orariQuotaManuale: {}, orariBonus: {}, mansionarioTesto: {}, diviseMagazzino: {}, diviseStockEntries: {}, credenziali: {}, blockNote: {}, appFlags: {} };
+  var state = { club: null, db: null, user: null, tasks: {}, taskHistory: {}, customTasks: {}, customRecurringTasks: {}, operationKpi: {}, ptRequests: {}, ptList: {}, ptListEntries: {}, flags: {}, coachOggiAuto: {}, cmReports: {}, maintenance: {}, orariCollaboratori: {}, orariPresenze: {}, orariCorsi: {}, orariDesk: {}, orariPT: {}, orariPtPilates: {}, orariSettings: {}, orariQuotaManuale: {}, orariBonus: {}, mansionarioTesto: {}, diviseMagazzino: {}, diviseStockEntries: {}, credenziali: {}, blockNote: {}, appFlags: {}, contatti: {} };
   var orariActiveTab = "collaboratori";
   // Id del collaboratore in corso di modifica tramite la matita (null = modulo in
   // modalità "aggiungi nuovo"). Vedi orBeginEditCollab/orCancelEditCollab e il ramo
   // dedicato in initOrCollabAddForm.
   var orCollabEditingId = null;
+  // Stessa logica "matita" di orCollabEditingId, applicata ai Contatti (04/12/2026,
+  // richiesta di Emanuele: "non riesco a modificare i contatti... inserisci una
+  // matita"). Chiave del contatto in corso di modifica, null = modulo in modalità
+  // "aggiungi nuovo". Vedi contattoBeginEdit_/contattoCancelEdit_/initContattiForm.
+  var contattiEditingKey = null;
   var mntState = { q: "", area: "Tutte", stato: "Tutti" };
   var mntSeedDone = false;
   // Diventa true solo dopo che il PRIMO caricamento reale dal server (refreshAll)
@@ -3738,42 +3757,276 @@ NOTA: le password di accesso a Wi-Fi, PC, sistema virtual, PagoLight, SmallPay, 
     return v ? v : '<span class="sub">—</span>';
   }
 
-  function contactRows(list){
-    return list.map(function(p){
-      return "<tr><td>"+p.role+"</td><td>"+nameCell(p.name)+"</td><td>"+contactCell(p.phone)+"</td><td>"+contactCell(p.email)+"</td></tr>";
-    }).join("");
+  // 04/12/2026 — Emanuele: "non riesco a modificare i contatti... devo aggiornare
+  // delle email e inserirne altre". Prima di questa data i contatti (CEO, Academy &
+  // Events, Club Manager, Responsabile Commerciale, fornitori/referenti di club, HQ)
+  // erano TUTTI dati statici scritti nel codice (MORE_CONTACTS_FIXED/HQ_CONTACTS/
+  // CLUBS[club].cm/.resp/.vendors): nessuna modifica fatta da un CM poteva mai
+  // persistere o sincronizzarsi tra dispositivi, perché non passava mai dal db
+  // condiviso. Da qui: un contatto è ora un documento in db.collection("contatti")
+  // (uno per contatto, mai un array in un unico documento — vedi nota architetturale
+  // generale su questo stesso principio altrove nel file), con un modulo condiviso
+  // "aggiungi/modifica" sopra la tabella e una matita per riga (stesso schema già
+  // usato in Orari & Compensi → Collaboratori: vedi orBeginEditCollab/orCancelEditCollab),
+  // così com'è stato chiesto esplicitamente. Le vecchie costanti MORE_CONTACTS_FIXED/
+  // HQ_CONTACTS/CLUBS[*].cm/.resp/.vendors restano nel file SOLO come fonte del seme
+  // iniziale (mai più lette direttamente da renderPeople/contattiSeedIfEmpty_ dopo il
+  // primo avvio) — stesso principio già usato per CREDENZIALI_SEED_.
+  //
+  // scope di ogni contatto:
+  //  - "hqPrima": CEO, Academy & Events — sempre in cima, in ogni club (da MORE_CONTACTS_FIXED)
+  //  - "cm" / "resp": Club Manager / Responsabile Commerciale di UN club specifico — in
+  //    evidenza nel proprio club, mostrati in "Altri" (con il nome del club) negli altri due
+  //  - "hqDopo": Head of Operations, Resp. Vendite, Marketing, Administration&Finance —
+  //    sempre in fondo alla tabella principale, in ogni club (da HQ_CONTACTS)
+  //  - "vendor": fornitori/referenti specifici di un club — sempre sotto "Altri", solo nel
+  //    proprio club (mai mostrati negli altri due, come già in origine)
+  // La chiave del documento è calcolata una sola volta in fase di seme e non cambia mai
+  // più, anche se il testo del ruolo viene poi modificato dalla matita (stesso principio
+  // di credenzialiSlug_/credenzialiSave_: la chiave non è mai ricalcolata da un campo
+  // modificabile dall'utente).
+  function contattiList_(filterFn){
+    var out = [];
+    Object.keys(state.contatti).forEach(function(k){
+      var v = state.contatti[k];
+      if (v && filterFn(v)) out.push(Object.assign({ _key: k }, v));
+    });
+    out.sort(function(a, b){ return (a.ordine||0) - (b.ordine||0); });
+    return out;
+  }
+  function contattiSave_(key, patch){
+    var prev = state.contatti[key] || {};
+    var value = {
+      scope: patch.scope !== undefined ? patch.scope : prev.scope,
+      club: patch.club !== undefined ? patch.club : (prev.club !== undefined ? prev.club : null),
+      role: patch.role !== undefined ? patch.role : (prev.role || ""),
+      name: patch.name !== undefined ? patch.name : (prev.name || ""),
+      phone: patch.phone !== undefined ? patch.phone : (prev.phone || ""),
+      email: patch.email !== undefined ? patch.email : (prev.email || ""),
+      ordine: patch.ordine !== undefined ? patch.ordine : (prev.ordine != null ? prev.ordine : 999)
+    };
+    state.contatti[key] = value;
+    if (state.db) state.db.doc("contatti/" + key).set(value).then(hideDbSyncWarning).catch(notifyWriteFailed);
+    else showDbSyncWarning();
+  }
+  function contattiDelete_(key){
+    delete state.contatti[key];
+    if (state.db) state.db.doc("contatti/" + key).delete().then(hideDbSyncWarning).catch(notifyWriteFailed);
+    else showDbSyncWarning();
+  }
+  // Seme iniziale una tantum, stesso identico principio anti-resurrezione di
+  // credenzialiSeedIfEmpty_ (bug corretto il 03/12/2026): un flag per-ambito scritto in
+  // appFlags PRIMA di considerare quell'ambito "fatto", controllato qui a monte del
+  // ciclo — mai solo "questa singola voce esiste già?" — così un contatto eliminato da
+  // un CM non viene mai riseminato al giro di poll successivo.
+  function contattiSeedIfEmpty_(){
+    if (!orFirstDbLoadDone || !state.db) return;
+    var writes = [];
+    if (!state.appFlags["contattiSeminatiHq04dic2026"]){
+      MORE_CONTACTS_FIXED.forEach(function(v, i){
+        var key = "hq__" + credenzialiSlug_(v.role);
+        if (!state.contatti[key]){
+          var value = { scope: "hqPrima", club: null, role: v.role, name: v.name||"", phone: v.phone||"", email: v.email||"", ordine: i };
+          state.contatti[key] = value;
+          writes.push({ action: "set", key: "contatti/" + key, value: value });
+        }
+      });
+      HQ_CONTACTS.forEach(function(v, i){
+        var key = "hq__" + credenzialiSlug_(v.role);
+        if (!state.contatti[key]){
+          var value = { scope: "hqDopo", club: null, role: v.role, name: v.name||"", phone: v.phone||"", email: v.email||"", ordine: i };
+          state.contatti[key] = value;
+          writes.push({ action: "set", key: "contatti/" + key, value: value });
+        }
+      });
+      var flagHq = { fatto: true, data: new Date().toISOString() };
+      state.appFlags["contattiSeminatiHq04dic2026"] = flagHq;
+      writes.push({ action: "set", key: "appFlags/contattiSeminatiHq04dic2026", value: flagHq });
+    }
+    CLUB_ORDER.forEach(function(club){
+      var flagId = "contattiSeminatiClub04dic2026_" + club;
+      if (state.appFlags[flagId]) return; // club già seminato una volta: mai più, anche se un CM elimina una voce
+      var c = CLUBS[club];
+      var keyCm = club + "__cm";
+      if (!state.contatti[keyCm]){
+        var valCm = { scope: "cm", club: club, role: "Club Manager", name: c.cm.name||"", phone: c.cm.phone||"", email: c.cm.email||"", ordine: 0 };
+        state.contatti[keyCm] = valCm;
+        writes.push({ action: "set", key: "contatti/" + keyCm, value: valCm });
+      }
+      var keyResp = club + "__resp";
+      if (!state.contatti[keyResp]){
+        var valResp = { scope: "resp", club: club, role: "Responsabile Commerciale", name: c.resp.name||"", phone: c.resp.phone||"", email: c.resp.email||"", ordine: 1 };
+        state.contatti[keyResp] = valResp;
+        writes.push({ action: "set", key: "contatti/" + keyResp, value: valResp });
+      }
+      // Alcuni club (es. Giulianova) hanno più fornitori con lo stesso ruolo testuale
+      // (due "Distributore bevande" diversi): lo slug da solo collide, quindi si
+      // disambigua con un suffisso numerico assegnato in ordine durante questo stesso
+      // giro di seme — mai più ricalcolato dopo.
+      var usedClub = {};
+      (c.vendors || []).forEach(function(v, i){
+        var base = club + "__vendor__" + credenzialiSlug_(v.role);
+        var key = base, n = 2;
+        while (usedClub[key] || state.contatti[key]) { key = base + "-" + n; n++; }
+        usedClub[key] = true;
+        if (!state.contatti[key]){
+          var value = { scope: "vendor", club: club, role: v.role, name: v.name||"", phone: v.phone||"", email: v.email||"", ordine: i };
+          state.contatti[key] = value;
+          writes.push({ action: "set", key: "contatti/" + key, value: value });
+        }
+      });
+      var flag = { fatto: true, data: new Date().toISOString() };
+      state.appFlags[flagId] = flag;
+      writes.push({ action: "set", key: "appFlags/" + flagId, value: flag });
+    });
+    if (!writes.length) return;
+    if (state.db.primeCache) writes.forEach(function(w){ state.db.primeCache(w.key, w.value); });
+    state.db.batchWrite(writes).then(function(){
+      if (state.db.refreshAll) state.db.refreshAll().catch(function(){});
+    }).catch(function(){ /* segnalato da notifyWriteFailed sui prossimi salvataggi */ });
+  }
+
+  function contattiRowHtml_(c){
+    var roleTxt = c.role || "";
+    var azioni = "";
+    if (!c._crossClub){
+      azioni = '<div class="or-row-actions">' +
+        '<button type="button" class="mnt-edit-btn" data-cont-edit="' + c._key + '" title="Modifica questo contatto">✏️</button>' +
+        '<button type="button" class="mnt-del-btn" data-cont-del="' + c._key + '" title="Elimina questo contatto">✕</button>' +
+      '</div>';
+    }
+    return "<tr><td>" + roleTxt + "</td><td>" + nameCell(c.name) + "</td><td>" + contactCell(c.phone) + "</td><td>" + contactCell(c.email) + "</td><td>" + azioni + "</td></tr>";
+  }
+  function contattiTableHtml_(list){
+    var head = "<tr><th>Ruolo</th><th>Nome</th><th>Telefono</th><th>Email</th><th></th></tr>";
+    return head + list.map(contattiRowHtml_).join("");
+  }
+  // Ribadisce i listener sui bottoni ✏️/✕ dopo ogni innerHTML di peopleTable/
+  // moreContactsTable (stesso schema di orRenderCollabTable: il markup viene
+  // rigenerato a ogni render, quindi i listener vanno riattaccati a ogni giro).
+  function contattiWireRowButtons_(){
+    [document.getElementById("peopleTable"), document.getElementById("moreContactsTable")].forEach(function(table){
+      if (!table) return;
+      Array.prototype.slice.call(table.querySelectorAll("[data-cont-edit]")).forEach(function(btn){
+        btn.addEventListener("click", function(){
+          var key = btn.dataset.contEdit;
+          var c = state.contatti[key];
+          if (c) contattoBeginEdit_(key, c);
+        });
+      });
+      Array.prototype.slice.call(table.querySelectorAll("[data-cont-del]")).forEach(function(btn){
+        btn.addEventListener("click", function(){
+          if (btn.classList.contains("confirming")){
+            var key = btn.dataset.contDel;
+            contattiDelete_(key);
+            if (contattiEditingKey === key) contattoCancelEdit_();
+            renderPeople();
+            return;
+          }
+          btn.classList.add("confirming");
+          btn.textContent = "Conferma";
+          setTimeout(function(){ btn.classList.remove("confirming"); btn.textContent = "✕"; }, 3000);
+        });
+      });
+    });
+  }
+  function contattoBeginEdit_(key, c){
+    contattiEditingKey = key;
+    document.getElementById("contattoRuolo").value = c.role || "";
+    document.getElementById("contattoNome").value = c.name || "";
+    document.getElementById("contattoTelefono").value = c.phone || "";
+    document.getElementById("contattoEmail").value = c.email || "";
+    var banner = document.getElementById("contattoEditBanner");
+    if (banner){
+      banner.hidden = false;
+      banner.textContent = "Stai modificando il contatto \"" + (c.role||"") + "\"" + (c.club ? "" : " (contatto aziendale, visibile in tutti i club)") + ".";
+    }
+    var submitBtn = document.getElementById("contattoSubmitBtn");
+    if (submitBtn) submitBtn.textContent = "Salva modifiche";
+    var cancelBtn = document.getElementById("contattoCancelEditBtn");
+    if (cancelBtn) cancelBtn.hidden = false;
+    var form = document.getElementById("contattoForm");
+    if (form) form.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  function contattoCancelEdit_(){
+    contattiEditingKey = null;
+    var form = document.getElementById("contattoForm");
+    if (form) form.reset();
+    var banner = document.getElementById("contattoEditBanner");
+    if (banner) banner.hidden = true;
+    var submitBtn = document.getElementById("contattoSubmitBtn");
+    if (submitBtn) submitBtn.textContent = "Aggiungi contatto";
+    var cancelBtn = document.getElementById("contattoCancelEditBtn");
+    if (cancelBtn) cancelBtn.hidden = true;
+  }
+  function initContattiForm(){
+    var form = document.getElementById("contattoForm");
+    if (!form) return;
+    var cancelBtn = document.getElementById("contattoCancelEditBtn");
+    if (cancelBtn) cancelBtn.addEventListener("click", contattoCancelEdit_);
+    form.addEventListener("submit", function(e){
+      e.preventDefault();
+      var role = (document.getElementById("contattoRuolo").value || "").trim();
+      if (!role) return;
+      var name = (document.getElementById("contattoNome").value || "").trim();
+      var phone = (document.getElementById("contattoTelefono").value || "").trim();
+      var email = (document.getElementById("contattoEmail").value || "").trim();
+      if (contattiEditingKey){
+        // La matita modifica solo ruolo/nome/telefono/email: scope, club e ordine
+        // restano quelli originali (non si sposta mai un contatto da un gruppo
+        // all'altro da qui — coerente con la richiesta, che parla di "modificare i
+        // campi", non di spostare la voce in tabella).
+        contattiSave_(contattiEditingKey, { role: role, name: name, phone: phone, email: email });
+        contattoCancelEdit_();
+      } else {
+        // Un contatto nuovo finisce sempre tra i fornitori/referenti di QUESTO club,
+        // sotto "Altri" — esattamente dove un CM cercherebbe un contatto che ha appena
+        // scoperto e aggiunto (non promuove mai un nuovo contatto tra quelli sempre in
+        // vista in cima, che restano riservati a CM/Responsabile Commerciale/HQ).
+        var base = state.club + "__vendor__" + credenzialiSlug_(role);
+        var key = base, n = 2;
+        while (state.contatti[key]) { key = base + "-" + n; n++; }
+        var ordineMax = contattiList_(function(x){ return x.club === state.club && x.scope === "vendor"; })
+          .reduce(function(m, x){ return Math.max(m, x.ordine||0); }, -1);
+        contattiSave_(key, { scope: "vendor", club: state.club, role: role, name: name, phone: phone, email: email, ordine: ordineMax + 1 });
+        form.reset();
+      }
+      renderPeople();
+    });
   }
 
   function renderPeople(){
-    var c = CLUBS[state.club];
+    var club = state.club;
+    var c = CLUBS[club];
     if (!c) return;
     document.getElementById("peopleClubLabel").textContent = c.label;
 
-    // CEO e Academy & Events in cima, prima anche di Club Manager/Responsabile Commerciale:
-    // sono i due contatti aziendali fissi che restano sempre in vista, per richiesta esplicita.
-    var main = MORE_CONTACTS_FIXED.concat([
-      { role: "Club Manager", name: c.cm.name, phone: c.cm.phone, email: c.cm.email },
-      { role: "Responsabile Commerciale", name: c.resp.name, phone: c.resp.phone, email: c.resp.email }
-    ]).concat(HQ_CONTACTS);
+    var hqPrima = contattiList_(function(x){ return x.scope === "hqPrima"; });
+    var cmResp = contattiList_(function(x){ return x.club === club && (x.scope === "cm" || x.scope === "resp"); });
+    var hqDopo = contattiList_(function(x){ return x.scope === "hqDopo"; });
+    var main = hqPrima.concat(cmResp).concat(hqDopo);
+    document.getElementById("peopleTable").innerHTML = contattiTableHtml_(main);
 
-    var head = "<tr><th>Ruolo</th><th>Nome</th><th>Telefono</th><th>Email</th></tr>";
-    document.getElementById("peopleTable").innerHTML = head + contactRows(main);
-
-    // "Altri": referenti/fornitori specifici di QUESTO club (da mansionario staff del
-    // club), poi i referenti degli altri due club (escluso quello selezionato). CEO e
-    // Academy & Events sono stati spostati sopra, tra i contatti sempre in vista.
-    var more = (c.vendors || []).slice();
+    // "Altri": fornitori/referenti specifici di QUESTO club, poi Club Manager/Responsabile
+    // Commerciale degli altri due club (escluso quello selezionato) — identico
+    // all'ordinamento originale, solo letto ora dal db invece che da un array fisso.
+    var vendorsClub = contattiList_(function(x){ return x.club === club && x.scope === "vendor"; });
+    var altriCrossClub = [];
     CLUB_ORDER.forEach(function(key){
-      if (key === state.club) return;
+      if (key === club) return;
       var oc = CLUBS[key];
-      more.push({ role: "Club Manager — " + oc.label, name: oc.cm.name, phone: oc.cm.phone, email: oc.cm.email });
-      more.push({ role: "Responsabile Commerciale — " + oc.label, name: oc.resp.name, phone: oc.resp.phone, email: oc.resp.email });
+      contattiList_(function(x){ return x.club === key && (x.scope === "cm" || x.scope === "resp"); }).forEach(function(x){
+        altriCrossClub.push(Object.assign({}, x, { role: x.role + " — " + oc.label, _crossClub: true }));
+      });
     });
-    document.getElementById("moreContactsTable").innerHTML = head + contactRows(more);
+    var altri = vendorsClub.concat(altriCrossClub);
+    document.getElementById("moreContactsTable").innerHTML = contattiTableHtml_(altri);
     var moreWrap = document.getElementById("moreContactsWrap");
     var moreBtn = document.getElementById("moreContactsBtn");
     if (moreWrap) moreWrap.setAttribute("hidden","");
     if (moreBtn) moreBtn.setAttribute("aria-expanded","false");
+
+    contattiWireRowButtons_();
 
     // PT attivi: presi dal vivo da Orari & Compensi → Collaboratori (chi ha la spunta
     // "pt"), non più da un elenco statico — e solo chi è attivo nel mese corrente.
@@ -4953,21 +5206,32 @@ NOTA: le password di accesso a Wi-Fi, PC, sistema virtual, PagoLight, SmallPay, 
   function orSharedMonthKey(){ return orCurrentMonthKey(); }
 
   // ---------- IMPOSTAZIONI GENERALI (per club) ----------
-  var OR_SETTINGS_DEFAULTS = { tariffaExtra: 7, obiettivoPT: 100, numeroPT: 6, budgetMensile: 4000, festivitaExtra: [] };
+  var OR_SETTINGS_DEFAULTS = { tariffaExtra: 7, obiettivoPT: 100, budgetMensile: 4000, festivitaExtra: [] };
   function orSettingsFor(club){
     var saved = state.orariSettings[club] || {};
     var out = {};
     Object.keys(OR_SETTINGS_DEFAULTS).forEach(function(k){ out[k] = (saved[k] !== undefined && saved[k] !== null) ? saved[k] : OR_SETTINGS_DEFAULTS[k]; });
     return out;
   }
+  // 04/12/2026 — richiesta esplicita di Emanuele: "N. personal trainer" in Impostazioni
+  // generali non deve essere un numero inserito a mano, ma deve coincidere sempre con il
+  // numero reale di collaboratori con ruolo "pt" attivi in questo mese in questo club —
+  // stesso identico calcolo già usato per "N. PT attivi attuali" nella pagina KPI
+  // (esclude di proposito chi ha solo il ruolo "pt_pilates", coerente con quella pagina).
+  // Non è più un campo salvato/modificabile: calcolato al volo ogni volta che serve.
+  function orNumeroPTAttivi(club){
+    return orCollabiForClubMonth(club, todayISO().slice(0,7)).filter(function(c){ return orHasRole(c, "pt"); }).length;
+  }
   function orIsFestivoClub(dateStr){ return orIsFestivo(dateStr, orSettingsFor(state.club).festivitaExtra); }
   function orFillSettingsForm(){
     var s = orSettingsFor(state.club);
-    var map = { orSetTariffaExtra:"tariffaExtra", orSetObiettivoPT:"obiettivoPT", orSetNumeroPT:"numeroPT", orSetBudgetMensile:"budgetMensile" };
+    var map = { orSetTariffaExtra:"tariffaExtra", orSetObiettivoPT:"obiettivoPT", orSetBudgetMensile:"budgetMensile" };
     Object.keys(map).forEach(function(id){
       var el = document.getElementById(id);
       if (el && document.activeElement !== el) el.value = s[map[id]];
     });
+    var elPT = document.getElementById("orSetNumeroPT");
+    if (elPT) elPT.value = orNumeroPTAttivi(state.club);
   }
   function orRenderFestivitaExtra(){
     var container = document.getElementById("orFestivitaExtraList");
@@ -4991,7 +5255,6 @@ NOTA: le password di accesso a Wi-Fi, PC, sistema virtual, PagoLight, SmallPay, 
       orSaveSettings({
         tariffaExtra: parseFloat(document.getElementById("orSetTariffaExtra").value) || 0,
         obiettivoPT: parseFloat(document.getElementById("orSetObiettivoPT").value) || 0,
-        numeroPT: parseFloat(document.getElementById("orSetNumeroPT").value) || 0,
         budgetMensile: parseFloat(document.getElementById("orSetBudgetMensile").value) || 0
       });
       renderOrari();
@@ -5329,7 +5592,8 @@ NOTA: le password di accesso a Wi-Fi, PC, sistema virtual, PagoLight, SmallPay, 
     if (stats){
       if (role === "pt"){
         var s = orSettingsFor(state.club);
-        var target = s.numeroPT ? Math.round((s.obiettivoPT/s.numeroPT)*10)/10 : 0;
+        var numeroPTAttivi = orNumeroPTAttivi(state.club);
+        var target = numeroPTAttivi ? Math.round((s.obiettivoPT/numeroPTAttivi)*10)/10 : 0;
         stats.innerHTML =
           '<div class="or-stat">Obiettivo mensile<b>' + (s.obiettivoPT || 0) + " h</b></div>" +
           '<div class="or-stat">Ore fatte<b>' + totaleMese + " h</b></div>" +
@@ -8969,6 +9233,17 @@ NOTA: le password di accesso a Wi-Fi, PC, sistema virtual, PagoLight, SmallPay, 
           credenzialiSeedIfEmpty_();
           renderCredenziali();
         });
+        db.collection("contatti").onSnapshot(function(snap){
+          var seen = {};
+          (snap.docs || snap || []).forEach(function(d){
+            var data = d.data ? d.data() : d;
+            var id = d.id || (data && data.id);
+            if (id && data) { state.contatti[id] = data; seen[id] = true; }
+          });
+          Object.keys(state.contatti).forEach(function(id){ if (!seen[id]) delete state.contatti[id]; });
+          contattiSeedIfEmpty_();
+          renderPeople();
+        });
       } catch(e) { /* no live updates available — local taps still work */ }
     })();
 
@@ -9074,6 +9349,7 @@ NOTA: le password di accesso a Wi-Fi, PC, sistema virtual, PagoLight, SmallPay, 
     initPtReqAddForm();
     initPtListForm();
     initCredenzialiForm();
+    initContattiForm();
     initAppUpdateBanner_();
     initNav();
     initStatTiles();
